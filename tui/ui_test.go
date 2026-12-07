@@ -42,8 +42,9 @@ func sampleModel() *Model {
 		mk("4.2.0", "main", "daily", "9999999999ff", 280*1024*1024, model.StateFailed),
 	}
 	m.List.Cursor = 1
-	m.Progress.DownloadStates["4.5.0-abcdef12"] = &model.DownloadState{
-		BuildID: "4.5.0-abcdef12", BuildState: model.StateDownloading,
+	downloadingID := m.List.Builds[1].ID()
+	m.Progress.DownloadStates[downloadingID] = &model.DownloadState{
+		BuildID: downloadingID, BuildState: model.StateDownloading,
 		Progress: 0.42, Current: 140 * 1024 * 1024, Total: 340 * 1024 * 1024,
 		Speed: 12 * 1024 * 1024,
 	}

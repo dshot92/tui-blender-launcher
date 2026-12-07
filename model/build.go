@@ -121,17 +121,17 @@ type BlenderBuild struct {
 	ChecksumURL string `json:"-"`
 }
 
-// ID returns a stable identifier for the build: its version, optionally
-// suffixed with the short commit hash when present.
+// ID returns a stable identifier for the build. It combines the version,
+// branch, release cycle, and short commit hash because version+hash alone is
+// not unique: Blender can publish the same commit in more than one stream (for
+// example a candidate and a stable build), and those are distinct entries in
+// the list even though their archive is identical.
 func (b BlenderBuild) ID() string {
-	if b.Hash == "" {
-		return b.Version
-	}
 	h := b.Hash
 	if len(h) > shortHashLen {
 		h = h[:shortHashLen]
 	}
-	return b.Version + "-" + h
+	return strings.Join([]string{b.Version, b.Branch, b.ReleaseCycle, h}, "|")
 }
 
 // BlenderExecMsg is sent when Blender should be executed directly

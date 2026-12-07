@@ -4,6 +4,26 @@ import (
 	"testing"
 )
 
+func TestBuildIDDistinguishesReleaseCycle(t *testing.T) {
+	candidate := BlenderBuild{
+		Version: "5.3.1", Branch: "v53", ReleaseCycle: "candidate", Hash: "f4272a0caf59",
+	}
+	stable := BlenderBuild{
+		Version: "5.3.1", Branch: "v53", ReleaseCycle: "stable", Hash: "f4272a0caf59",
+	}
+	if candidate.ID() == stable.ID() {
+		t.Fatalf("candidate and stable builds share ID %q", candidate.ID())
+	}
+}
+
+func TestBuildIDDistinguishesBranch(t *testing.T) {
+	main := BlenderBuild{Version: "4.2.0", Branch: "main", ReleaseCycle: "daily", Hash: "abcdef123456"}
+	experimental := BlenderBuild{Version: "4.2.0", Branch: "experimental", ReleaseCycle: "daily", Hash: "abcdef123456"}
+	if main.ID() == experimental.ID() {
+		t.Fatalf("builds on different branches share ID %q", main.ID())
+	}
+}
+
 func TestSortBuildsByVersion(t *testing.T) {
 	builds := []BlenderBuild{
 		{Version: "4.0.0"},

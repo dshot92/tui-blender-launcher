@@ -115,21 +115,95 @@ func TestDownloadCompleteMatchesByID(t *testing.T) {
 		{Version: "4.2.0", Hash: "aaaaaaaa", Branch: "main", ReleaseCycle: "daily", Status: model.StateDownloading},
 		{Version: "4.2.0", Hash: "bbbbbbbb", Branch: "experimental", ReleaseCycle: "daily", Status: model.StateDownloading},
 	}
+	firstID := m.List.Builds[0].ID()
+	secondID := m.List.Builds[1].ID()
 
 	_, _ = m.handleDownloadCompleteMsg(downloadCompleteMsg{
 		buildVersion: "4.2.0",
-		buildID:      "4.2.0-bbbbbbbb",
+		buildID:      secondID,
 	})
 
 	statusByID := map[string]model.BuildState{}
 	for _, b := range m.List.Builds {
 		statusByID[b.ID()] = b.Status
 	}
-	if statusByID["4.2.0-aaaaaaaa"] != model.StateDownloading {
-		t.Errorf("4.2.0-aaaaaaaa status = %v, want Downloading", statusByID["4.2.0-aaaaaaaa"])
+	if statusByID[firstID] != model.StateDownloading {
+		t.Errorf("%s status = %v, want Downloading", firstID, statusByID[firstID])
 	}
-	if statusByID["4.2.0-bbbbbbbb"] != model.StateLocal {
-		t.Errorf("4.2.0-bbbbbbbb status = %v, want Local", statusByID["4.2.0-bbbbbbbb"])
+	if statusByID[secondID] != model.StateLocal {
+		t.Errorf("%s status = %v, want Local", secondID, statusByID[secondID])
+	}
+}
+
+func TestStartDownloadMarksOnlySelectedBuild(t *testing.T) {
+	candidate := model.BlenderBuild{
+		Version: "5.3.1", Branch: "v53", ReleaseCycle: "candidate",
+		Hash: "f4272a0caf59", Status: model.StateOnline,
+	}
+	stable := model.BlenderBuild{
+		Version: "5.3.1", Branch: "v53", ReleaseCycle: "stable",
+		Hash: "f4272a0caf59", Status: model.StateOnline,
+	}
+	m := &Model{
+		config:   config.Config{},
+		commands: NewCommands(config.Config{}),
+		List:     NewListModel(NewStyle()),
+		Progress: NewProgressModel(),
+	}
+	m.List.Builds = []model.BlenderBuild{candidate, stable}
+
+	_, _ = m.handleStartDownloadMsg(startDownloadMsg{build: stable, buildID: stable.ID()})
+
+	if got := m.List.Builds[0].Status; got != model.StateOnline {
+		t.Errorf("candidate status = %v, want Online", got)
+	}
+	if got := m.List.Builds[1].Status; got != model.StateDownloading {
+		t.Errorf("stable status = %v, want Downloading", got)
+	}
+	if m.Progress.ActiveDownloadID != stable.ID() {
+		t.Errorf("active download = %q, want %q", m.Progress.ActiveDownloadID, stable.ID())
+	}
+}
+
+// The same version+hash can appear in multiple release cycles. Status and
+// progress must stay attached to the stream being downloaded.
+func TestBuildsUpdatedRestoresDownloadStatePerReleaseCycle(t *testing.T) {
+	candidate := model.BlenderBuild{
+		Version: "5.3.1", Branch: "v53", ReleaseCycle: "candidate",
+		Hash: "f4272a0caf59", Status: model.StateDownloading,
+	}
+	stable := model.BlenderBuild{
+		Version: "5.3.1", Branch: "v53", ReleaseCycle: "stable",
+		Hash: "f4272a0caf59", Status: model.StateOnline,
+	}
+	m := newTestModel("", []model.BlenderBuild{candidate, stable})
+
+	_, _ = m.handleBuildsUpdated(buildsUpdatedMsg{builds: []model.BlenderBuild{
+		{Version: "5.3.1", Branch: "v53", ReleaseCycle: "candidate", Hash: "f4272a0caf59", Status: model.StateOnline},
+		{Version: "5.3.1", Branch: "v53", ReleaseCycle: "stable", Hash: "f4272a0caf59", Status: model.StateOnline},
+	}})
+
+	statusByID := map[string]model.BuildState{}
+	for _, b := range m.List.Builds {
+		statusByID[b.ID()] = b.Status
+	}
+	if got := statusByID[candidate.ID()]; got != model.StateDownloading {
+		t.Errorf("candidate status = %v, want Downloading", got)
+	}
+	if got := statusByID[stable.ID()]; got != model.StateOnline {
+		t.Errorf("stable status = %v, want Online", got)
+	}
+}
+
+func TestMergeBuildsKeepsDistinctReleaseCycleWithSameHash(t *testing.T) {
+	m := newTestModel("", []model.BlenderBuild{
+		{Version: "5.3.1", Branch: "v53", ReleaseCycle: "candidate", Hash: "f4272a0caf59", Status: model.StateDownloading},
+	})
+	got := m.mergeBuilds([]model.BlenderBuild{
+		{Version: "5.3.1", Branch: "v53", ReleaseCycle: "stable", Hash: "f4272a0caf59", Status: model.StateOnline},
+	})
+	if len(got) != 2 {
+		t.Fatalf("got %d builds, want 2: %+v", len(got), got)
 	}
 }
 

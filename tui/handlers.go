@@ -105,9 +105,11 @@ func (m *Model) handleStartDownload() (tea.Model, tea.Cmd) {
 func (m *Model) handleStartDownloadMsg(msg startDownloadMsg) (tea.Model, tea.Cmd) {
 	m.Progress.ActiveDownloadID = msg.buildID
 
-	// Update the build status immediately to show downloading
+	// Update the build status immediately to show downloading. Match the exact
+	// build that was started: several rows can share a version (and even a
+	// hash) across branches or release cycles.
 	for i := range m.List.Builds {
-		if m.List.Builds[i].Version == msg.build.Version {
+		if m.List.Builds[i].ID() == msg.buildID {
 			m.List.Builds[i].Status = model.StateDownloading
 			break
 		}
@@ -215,10 +217,10 @@ func (m *Model) mergeBuilds(incoming []model.BlenderBuild) []model.BlenderBuild 
 		for i, existingBuild := range merged {
 			inProgress := isInProgress(existingBuild.Status)
 
-			// Exact build (same version+hash): refresh its data in place,
-			// preserving an in-progress transfer's status.
-			if existingBuild.Version == newBuild.Version &&
-				(existingBuild.Hash == newBuild.Hash || (existingBuild.Hash == "" && newBuild.Hash == "")) {
+			// Exact build (same version, branch, release cycle, and hash):
+			// refresh its data in place, preserving an in-progress transfer's
+			// status.
+			if existingBuild.ID() == newBuild.ID() {
 				isDuplicate = true
 				if inProgress {
 					newBuild.Status = existingBuild.Status
